@@ -15,6 +15,7 @@
       "default": "./src/index.ts"
     },
     "./reference": "./src/reference.ts",
+    "./main-thread": "./src/mainThread.ts",
     "./generate": "./src/generate.ts",
     "./testing": "./src/testing/index.ts",
     "./effect": "./src/effect/index.ts",

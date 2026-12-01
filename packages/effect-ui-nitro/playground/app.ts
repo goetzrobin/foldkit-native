@@ -25,7 +25,7 @@ export const screens = [
   { screen: 'NativeList', title: 'Native list', what: '2,000 rows; each cell is its own small tree.' },
   { screen: 'Touch', title: 'Touch', what: 'Press in and out, and a drag.' },
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
-  { screen: 'Search', title: 'Search', what: '20,000 notes searched off the main thread.' },
+  { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },
   { screen: 'Glass', title: 'Glass', what: 'Liquid Glass on iOS 26 and later.' },
 ] as const
 

@@ -3,13 +3,14 @@
  * holding the phone should see, checked in Node.
  */
 import { Effect, Layer, type Scope } from 'effect'
-import { NoteSearch, TestNoteIndex } from 'nitro-note-index/effect'
+import { NoteSearch } from 'nitro-note-index/effect'
+import { FakeNoteIndex, TestClock } from 'nitro-note-index/testing'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../playground/app.ts'
 import { ROWS } from '../playground/frameBudget.ts'
 import { LIST_SIZE } from '../playground/nativeList.ts'
-import { NOTE_COUNT, SearchCommands } from '../playground/search.ts'
+import { LETTER_MS, NOTE_COUNT, SearchCommands, SearchEngines, SENTENCE } from '../playground/search.ts'
 import { FrameBudget } from '../src/FrameBudget.ts'
 import { type FakePhone, makeFakePhone } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
@@ -24,15 +25,20 @@ const provideForTest =
 
 const start = (phone: FakePhone = makeFakePhone()) =>
   Effect.gen(function* () {
-    const services = Layer.mergeAll(
-      FrameBudget.layer(phone, { budgetMs: 6 }),
-      SearchCommands.pipe(Layer.provideMerge(NoteSearch.Test)),
-    )
+    // Each search has its own clock, so a test sees which one did the work.
+    const swift = { clock: new TestClock(), fake: undefined as unknown as FakeNoteIndex }
+    swift.fake = new FakeNoteIndex({ clock: swift.clock })
+    const js = { clock: new TestClock() }
+    const engines = SearchEngines.layer({
+      swift: NoteSearch.layer(() => swift.fake),
+      js: NoteSearch.mainThread({ clock: js.clock, now: () => js.clock.now }),
+    })
+    const services = Layer.mergeAll(FrameBudget.layer(phone, { budgetMs: 6 }), SearchCommands.pipe(Layer.provideMerge(engines)))
     const context = yield* Layer.build(services)
     const app = yield* NitroTest.mount(App, { glassSupported: false, topInset: 0 }, { phone }).pipe(
       Effect.provideContext(context as never),
     )
-    return { app, phone, notes: Effect.provideContext(Effect.service(TestNoteIndex), context as never) }
+    return { app, phone, swift, js }
   })
 
 const open = (app: { press: (id: string) => Effect.Effect<void> }, screen: string) => app.press(`menu-${screen}`)
@@ -217,26 +223,178 @@ describe('the playground', () => {
       }),
     ))
 
-  it('search: notes load, typing sends the query, results come back from the index and fill the list', () =>
+  /** Opens Search and lets the Swift side build its 20,000 notes. */
+  const openSearch = (phone?: FakePhone) =>
+    Effect.gen(function* () {
+      const started = yield* start(phone)
+      yield* open(started.app, 'Search')
+      started.swift.clock.advance(0)
+      yield* started.app.settle
+      return started
+    })
+
+  const resultIds = (app: { view: (id: string) => { snapshot: ReadonlyArray<{ id: string }> } }) =>
+    app.view('search-results').snapshot.map(item => item.id)
+
+  it('search: notes load, typing sends the query, results come back off the main thread and fill the list', () =>
     run(
       Effect.gen(function* () {
-        const { app, notes } = yield* start()
-        yield* open(app, 'Search')
-        const test = yield* notes
-        test.clock.advance(1000)
-        yield* app.settle
+        const { app, swift } = yield* openSearch()
         expect(app.text('search-readout')).toBe(`${NOTE_COUNT} notes loaded.`)
         yield* app.type('search-field', 'gar')
         yield* app.type('search-field', 'garden')
-        test.clock.advance(100)
+        swift.clock.advance(100)
         yield* app.settle
-        expect(app.text('search-readout')).toMatch(/^\d+ matches\. Searched in/)
+        expect(app.text('search-readout')).toMatch(/^\d+ matches\. Searched in [\d.]+ ms, off the main thread\.$/)
         const list = app.view('search-results')
         expect(list.snapshot.length).toBeGreaterThan(0)
         expect(list.visibleCells()[0]!.allText().join('').toLowerCase()).toContain('garden')
         // Leaving the screen stops listening to the index.
         yield* app.press('back')
-        expect(test.fake.listenerCount).toBe(0)
+        expect(swift.fake.listenerCount).toBe(0)
+      }),
+    ))
+
+  it('search, the switch: JS answers on its own clock and says so; the Swift index stops listening', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, swift, js } = yield* openSearch()
+        expect(swift.fake.listenerCount).toBe(1)
+        yield* app.press('search-js')
+        expect(swift.fake.listenerCount).toBe(0)
+        expect(app.text('search-readout')).toBe(`${NOTE_COUNT} notes loaded.`)
+        const started = swift.fake.stats.searchesStarted
+        yield* app.type('search-field', 'garden')
+        swift.clock.advance(100)
+        yield* app.settle
+        expect(swift.fake.stats.searchesStarted).toBe(started)
+        expect(app.text('search-readout')).toBe('Searching')
+        js.clock.advance(39)
+        yield* app.settle
+        expect(app.text('search-readout')).toBe('Searching')
+        js.clock.advance(1)
+        yield* app.settle
+        expect(app.text('search-readout')).toMatch(/^\d+ matches\. Searched in [\d.]+ ms, on the main thread\.$/)
+        // And back: the text the field shows is searched by Swift again.
+        yield* app.press('search-swift')
+        // The Swift index is built again first, then gets the text.
+        swift.clock.advance(0)
+        yield* app.settle
+        swift.clock.advance(100)
+        yield* app.settle
+        expect(swift.fake.stats.searchesStarted).toBeGreaterThan(started)
+        expect(app.text('search-readout')).toMatch(/off the main thread\.$/)
+      }),
+    ))
+
+  it('search: JS on main finds the same notes, in the same order, as the Swift fake', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, swift, js } = yield* openSearch()
+        yield* app.type('search-field', 'recovery plan')
+        swift.clock.advance(100)
+        yield* app.settle
+        const fromSwift = resultIds(app)
+        const readout = app.text('search-readout').split('.')[0]
+        expect(fromSwift.length).toBeGreaterThan(10)
+        yield* app.press('search-js')
+        js.clock.advance(40)
+        yield* app.settle
+        expect(resultIds(app)).toEqual(fromSwift)
+        expect(app.text('search-readout').split('.')[0]).toBe(readout)
+      }),
+    ))
+
+  it('search: the note count reloads the active implementation, and its answers grow with it', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, js } = yield* openSearch()
+        yield* app.press('search-js')
+        yield* app.type('search-field', 'garden')
+        js.clock.advance(40)
+        yield* app.settle
+        const small = Number(app.text('search-readout').split(' ')[0])
+        expect(small).toBeGreaterThan(0)
+        yield* app.press('search-count-200000')
+        yield* app.settle
+        js.clock.advance(40)
+        yield* app.settle
+        const big = Number(app.text('search-readout').split(' ')[0])
+        expect(big).toBeGreaterThan(small * 5)
+        yield* app.type('search-field', '')
+        expect(app.text('search-readout')).toBe('200000 notes loaded.')
+      }),
+    ), 30_000)
+
+  it('search, Type for me: one letter every 100 ms, then a pause, then the field clears and it stops', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* openSearch()
+        const field = () => app.view('search-field').text
+        yield* app.press('search-type')
+        expect(app.text('search-type')).toBe('Stop typing')
+        const seen = [field()]
+        for (let step = 1; step < SENTENCE.length; step++) {
+          yield* app.frame(LETTER_MS / 2)
+          expect(field()).toBe(seen.at(-1))
+          yield* app.frame(LETTER_MS / 2)
+          seen.push(field())
+        }
+        expect(seen).toEqual([...SENTENCE].map((_, index) => SENTENCE.slice(0, index + 1)))
+        for (let frame = 0; frame < 80; frame++) yield* app.frame(16)
+        expect(field()).toBe('')
+        expect(app.text('search-type')).toBe('Type for me')
+        for (let frame = 0; frame < 20; frame++) yield* app.frame(LETTER_MS)
+        expect(field()).toBe('')
+      }),
+    ))
+
+  it('search, Type for me: pressing again stops where it is', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* openSearch()
+        yield* app.press('search-type')
+        yield* app.frame(LETTER_MS)
+        yield* app.frame(LETTER_MS)
+        yield* app.press('search-type')
+        for (let frame = 0; frame < 20; frame++) yield* app.frame(LETTER_MS)
+        expect(app.view('search-field').text).toBe(SENTENCE.slice(0, 3))
+        expect(app.text('search-type')).toBe('Type for me')
+      }),
+    ))
+
+  it('search: the meter counts a stall, and Reset starts it from zero', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* openSearch()
+        for (let frame = 0; frame < 20; frame++) yield* app.frame(16)
+        yield* app.frame(120)
+        for (let frame = 0; frame < 20; frame++) yield* app.frame(16)
+        expect(app.text('search-meter')).toBe('Late frames: 1. Longest stall: 120 ms.')
+        yield* app.press('search-meter-reset')
+        expect(app.text('search-meter')).toBe('Late frames: 0. Longest stall: 0 ms.')
+        for (let frame = 0; frame < 20; frame++) yield* app.frame(16)
+        expect(app.text('search-meter')).toBe('Late frames: 0. Longest stall: 16 ms.')
+      }),
+    ))
+
+  it('search: the dot moves on every frame with no Message and no draw', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* openSearch()
+        const dot = app.view('search-dot')
+        const dispatched = app.handle.stats.dispatched
+        const xs: Array<number> = []
+        for (let frame = 0; frame < 5; frame++) {
+          yield* app.frame(16)
+          xs.push(dot.translation.x)
+        }
+        expect(new Set(xs).size).toBe(5)
+        expect(app.handle.stats.dispatched).toBe(dispatched)
+        // Gone with the screen: no frame is asked for after Back, beyond the menu's own.
+        yield* app.press('back')
+        yield* app.frame(16)
+        expect(app.phone.pendingFrames()).toBe(0)
       }),
     ))
 

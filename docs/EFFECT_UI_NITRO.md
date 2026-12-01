@@ -105,6 +105,20 @@ screen passes `mode` to `run`; the app sets the default with
 Drawing is work too. Atomic and none hand Effect UI everything at once, so
 that last draw can still take longer than a frame.
 
+## Search on and off the main thread
+
+The Search screen compares two `NoteSearch` layers: the native module,
+which searches in Swift on a background thread, and
+`NoteSearch.mainThread()`, which runs the same TypeScript rule
+(`nitro-note-index/reference`) in JavaScript on the main thread, with the
+same 40 ms wait and limit. The screen holds both in a `SearchEngines`
+service and names the one it wants in each Command; it never branches on
+how a search works. The one not in use is emptied, so the phone holds one
+index. A dot that JavaScript moves on every frame (a Mount that calls
+`setTranslation` directly, with no Message and no draw) and the frame meter
+show the difference: at 200,000 notes the JS search stops the dot and the
+Swift one does not.
+
 ## Tests
 
 `src/testing` has a fake phone: fake views, labels, fields, scroll views, a
@@ -116,7 +130,7 @@ every native call. All tests run in Node:
 cd packages/effect-ui-nitro && npx vitest run && npx tsc --noEmit
 ```
 
-43 tests: the host's operations, components on the fake phone, the list,
+55 tests: the host's operations, components on the fake phone, the list,
 FrameBudget, and every playground screen (Search runs on the note index's
 fake). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.

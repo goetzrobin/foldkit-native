@@ -123,11 +123,28 @@ The menu lists seven screens. Back, top left, returns to it.
   The status line shows the chunks, the frames, and the compute time.
   Drawing 400 rows at once is also work, so Atomic and No chunking can show
   a late frame at the end even when computing was split.
-- **Search.** The field reads `Search 20000 notes` once the notes are
-  loaded (making them takes a moment when the screen opens). Typing shows
-  `N matches. Searched in X ms, off the main thread.` and the matching
-  titles. Typing fast should not stutter: each key press only sends the
-  text, and the search runs in Swift on a background thread.
+- **Search.** Notes searched two ways, picked by the switch at the top:
+  - Swift, off main (the default): each key press only sends the text; the
+    search runs in Swift on a background thread.
+  - JS, on main: the same search rule, the same 40 ms wait and the same 50
+    results, run in JavaScript on the main thread.
+
+  Pick 20,000 or 200,000 notes. Making the notes takes a moment, a few
+  seconds for 200,000, and the screen is frozen while it happens in either
+  mode. Under the choices, a dot moves back and forth on every frame, and a
+  line reads `Late frames: N. Longest stall: X ms.` with a Reset button.
+  Press Type for me to type `recovery plan for the next away game`, one
+  letter every 100 ms; it clears the field a second after the last letter.
+  Press it again to stop early. The line under the field reads
+  `N matches. Searched in X ms, off the main thread.` or `on the main
+  thread.`, whichever is true.
+
+  What to try: pick 200,000, press Reset, then Type for me, once in each
+  mode. In Swift mode the dot keeps moving and late frames stay at or near
+  0. In JS mode at 200,000 each search holds the main thread, so the dot
+  stops and jumps, late frames go up, the longest stall is about as long as
+  the search time, and the letters come more slowly. At 20,000 the JS
+  stalls are short and may be hard to see.
 - **Glass.** A panel over black and white stripes that you can drag up and
   down. On iOS 26 and later it is Liquid Glass and the line below says
   `Liquid Glass is on.`; elsewhere it is a plain view and says so. The

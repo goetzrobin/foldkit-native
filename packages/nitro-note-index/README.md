@@ -116,7 +116,8 @@ Other entry points:
 | `nitro-note-index/reference` | The search rule in TypeScript |
 | `nitro-note-index/generate` | `generateNotes(count, seed)`: realistic notes, the same for the same seed |
 | `nitro-note-index/testing` | `FakeNoteIndex`, `TestClock`, `realClock` |
-| `nitro-note-index/effect` | `NoteSearch`, `NoteSearch.Test`, `TestNoteIndex`, `results` |
+| `nitro-note-index/main-thread` | `MainThreadNoteIndex`: the same rules, searching in JavaScript on the calling thread |
+| `nitro-note-index/effect` | `NoteSearch`, `NoteSearch.mainThread(options)`, `NoteSearch.Test`, `TestNoteIndex`, `results` |
 | `nitro-note-index/effect/live` | `NoteSearchLive`, `makeNoteSearchLive(options)` |
 
 `FakeNoteIndex` has the same interface and the same rules, with the
@@ -166,6 +167,10 @@ interface NoteSearchShape {
 - The layer disposes the module when its scope closes.
 - `NoteSearchLive` (from `nitro-note-index/effect/live`) is the native
   layer. It lives apart so that tests never load `nitro-core`.
+- `NoteSearch.mainThread(options)` runs the reference search in
+  JavaScript, on the thread that calls it, with the same debounce and
+  limit, and measures `tookMs`. It is there to compare with the native
+  layer: on a phone it holds the main thread for each search.
 - `NoteSearch.Test` runs on `FakeNoteIndex` with a `TestClock`, and also
   provides `TestNoteIndex` (`{ fake, clock }`) so a test can move time and
   read `fake.listenerCount`.

@@ -112,6 +112,11 @@ const press = async (text: string) => {
   }
   await wait(50)
 }
+/** Waits until `ready` holds, for at most `ms`. Building notes and indexes takes real time. */
+const waitFor = async (ready: () => boolean, ms = 3000) => {
+  for (let waited = 0; waited < ms && !ready(); waited += 25) await wait(25)
+  return ready()
+}
 const check = (what: string, ok: boolean) => {
   node.console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
   if (!ok) node.process.exitCode = 1
@@ -139,6 +144,17 @@ try {
   await press('Build 400 rows')
   await wait(100)
   check('frame budget, no chunking, builds 400 rows', screen().some(text => text.startsWith('Rows: 400.')))
+  await press('Back')
+  await press('Search')
+  check('search loads its notes', await waitFor(() => screen().includes('20000 notes loaded.')))
+  await press('JS, on main')
+  await waitFor(() => screen().includes('20000 notes loaded.'))
+  await press('Type for me')
+  check(
+    'search, JS on main, answers what Type for me typed',
+    await waitFor(() => screen().some(text => / matches\. Searched in [\d.]+ ms, on the main thread\.$/.test(text))),
+  )
+  await press('Stop typing')
   const errors = logged.filter(line => line.startsWith('error') || line.startsWith('warn'))
   check(`no errors or warnings logged${errors.length > 0 ? `: ${errors.join(' | ')}` : ''}`, errors.length === 0)
 } catch (error) {

@@ -10,6 +10,7 @@
  * The module is disposed when the Layer's scope closes.
  */
 import { Context, Data, Effect, Layer, Queue, Stream } from 'effect'
+import { MainThreadNoteIndex, type MainThreadNoteIndexOptions } from '../mainThread'
 import { FakeNoteIndex, type FakeNoteIndexOptions, TestClock } from '../testing'
 import type { Note, NoteIndexApi, SearchResults } from '../types'
 
@@ -64,6 +65,15 @@ export class NoteSearch extends Context.Service<NoteSearch, NoteSearchShape>()('
   /** A layer over any NoteIndex. `make` runs when the layer is built; `dispose` when its scope closes. */
   static layer(make_: () => NoteIndexApi): Layer.Layer<NoteSearch> {
     return Layer.effect(NoteSearch, make(Effect.sync(make_)))
+  }
+
+  /**
+   * A layer that searches in JavaScript, on the calling thread: on the phone,
+   * the main thread. For comparing with the native module, which searches
+   * off it. Same debounce, limit and rules; see MainThreadNoteIndex.
+   */
+  static mainThread(options: MainThreadNoteIndexOptions = {}): Layer.Layer<NoteSearch> {
+    return NoteSearch.layer(() => new MainThreadNoteIndex(options))
   }
 
   /**
