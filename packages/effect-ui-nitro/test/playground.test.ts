@@ -12,6 +12,7 @@ import { ROWS } from '../playground/frameBudget.ts'
 import { LIST_SIZE } from '../playground/nativeList.ts'
 import { LETTER_MS, NOTE_COUNT, SearchCommands, SearchEngines, SENTENCE } from '../playground/search.ts'
 import { FrameBudget } from '../src/FrameBudget.ts'
+import { fakeLayout, type FakeLayoutNode } from '../src/testing/FakeLayout.ts'
 import { type FakePhone, makeFakePhone } from '../src/testing/FakeNitro.ts'
 import * as NitroTest from '../src/testing/NitroTest.ts'
 
@@ -78,20 +79,66 @@ describe('the playground', () => {
       }),
     ))
 
-  it('native list: one snapshot of 2,000 rows; a pressed row is drawn again with its count', () =>
+  /**
+   * A row's height from the layout values its tree gave the (fake) engine:
+   * a fixed height where one is set, else padding plus children, stacked in
+   * a column (with the gap) or side by side in a row.
+   */
+  const laidOutHeight = (node: FakeLayoutNode): number => {
+    const at = (key: string) => Number(node.values[key]?.[0] ?? 0)
+    if (node.values['Height'] !== undefined) return at('Height')
+    const outer = node.children.map(child => {
+      const margin = (key: string) => Number(child.values[key]?.[0] ?? 0)
+      return laidOutHeight(child) + margin('Margin:2') + margin('Margin:3')
+    })
+    const isRow = node.values['FlexDirection']?.[0] === 1
+    const content = isRow
+      ? Math.max(0, ...outer)
+      : outer.reduce((sum, each) => sum + each, 0) + at('RowGap') * Math.max(0, outer.length - 1)
+    return at('Padding:2') + content + at('Padding:3')
+  }
+
+  it('native list: 2,000 posts in one snapshot, each row as tall as the list was told', () =>
     run(
       Effect.gen(function* () {
         const { app } = yield* start()
         yield* open(app, 'NativeList')
         const list = app.view('list')
         expect(list.snapshot).toHaveLength(LIST_SIZE)
-        expect(list.visibleCells()[0]!.allText()).toEqual(['Row 1', 'Not pressed'])
-        yield* app.press('list-row-r2')
-        expect(list.visibleCells()[2]!.allText()).toEqual(['Row 3', 'Pressed 1 times'])
-        list.scrollTo(500)
-        expect(list.visibleCells()[0]!.allText()).toEqual(['Row 501', 'Not pressed'])
+        const cells = list.visibleCells()
+        const told = cells.map((_, index) => list.snapshot[index]!.height)
+        const drawn = cells.map(cell => laidOutHeight(fakeLayout().node(cell.children[0]!.layoutNodePtr)))
+        expect(drawn).toEqual(told)
+        expect(new Set(told).size).toBeGreaterThan(2)
+        // Further down too, after the cells are reused.
+        list.scrollTo(700)
+        const later = list.visibleCells().map(cell => laidOutHeight(fakeLayout().node(cell.children[0]!.layoutNodePtr)))
+        expect(later).toEqual(list.visibleCells().map((_, index) => list.snapshot[700 + index]!.height))
         yield* app.press('list-add')
         expect(list.snapshot).toHaveLength(LIST_SIZE + 100)
+      }),
+    ))
+
+  it('native list: Like is a tap; it toggles the count, and only that row is drawn again', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'NativeList')
+        const list = app.view('list')
+        const like = app.view('post-p2-like')
+        expect(like.recognizers.map(each => each.kind)).toEqual(['Tap'])
+        const before = app.text('post-p2-like')
+        const likes = Number(before.split(' ')[1])
+        expect(before).toBe(`Like ${likes}`)
+        const draws = app.handle.stats.cellRenders
+        yield* app.press('post-p2-like')
+        expect(app.text('post-p2-like')).toBe(`Liked ${likes + 1}`)
+        expect(app.handle.stats.cellRenders).toBe(draws + 1)
+        expect(list.snapshot.filter(item => item.version > 0).map(item => item.id)).toEqual(['p2'])
+        yield* app.press('post-p2-like')
+        expect(app.text('post-p2-like')).toBe(`Like ${likes}`)
+        expect(app.handle.stats.cellRenders).toBe(draws + 2)
+        expect(app.text('post-p1-like')).toMatch(/^Like \d+$/)
       }),
     ))
 

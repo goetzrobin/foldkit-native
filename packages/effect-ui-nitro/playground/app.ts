@@ -22,7 +22,7 @@ import { Typing } from './typing.ts'
 export const screens = [
   { screen: 'Counter', title: 'Counter', what: 'A number and three buttons.' },
   { screen: 'Typing', title: 'Typing', what: 'A text field the Model follows.' },
-  { screen: 'NativeList', title: 'Native list', what: '2,000 rows; each cell is its own small tree.' },
+  { screen: 'NativeList', title: 'Native list', what: 'A feed of 2,000 posts; each cell is its own small tree.' },
   { screen: 'Touch', title: 'Touch', what: 'Press in and out, and a drag.' },
   { screen: 'FrameBudget', title: 'Frame budget', what: 'Big work split across frames, three ways.' },
   { screen: 'Search', title: 'Search', what: 'Notes searched off the main thread, or on it.' },

@@ -114,6 +114,12 @@ export interface Rows<Item = any> {
   readonly row: Component.Any
   /** Row height in points, if all rows are one height. Helps the phone guess the scroll size. */
   readonly estimatedHeight?: number | undefined
+  /**
+   * Each row's height in points, when JavaScript knows it. The phone then
+   * sizes the cell to it instead of measuring the row's content. Leave it
+   * out and each cell is as tall as its content's layout.
+   */
+  readonly height?: ((item: Item) => number) | undefined
 }
 
 export interface ListProps extends ViewProps {

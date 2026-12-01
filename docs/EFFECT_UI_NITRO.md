@@ -82,6 +82,13 @@ An item's version goes up when the item for a key is a new object, so the
 phone asks again only for rows that changed. A row's `$.emit(...)` reaches
 the list's `rowEvent` handler.
 
+Rows can differ in height. By default a cell is as tall as its content's
+layout. With `height: item => number` in `rows(...)`, each item tells the
+phone its height in the snapshot, and the cell is sized to it without
+measuring text. The playground's feed does this: every part of a post has
+a fixed height, and the test adds up the heights the row gave the layout
+engine and checks them against what the list was told.
+
 ## Splitting work across frames
 
 `FrameBudget` is an Effect service. `run({ items, compute, apply })`
@@ -130,7 +137,7 @@ every native call. All tests run in Node:
 cd packages/effect-ui-nitro && npx vitest run && npx tsc --noEmit
 ```
 
-55 tests: the host's operations, components on the fake phone, the list,
+56 tests: the host's operations, components on the fake phone, the list,
 FrameBudget, and every playground screen (Search runs on the note index's
 fake). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
@@ -147,7 +154,10 @@ questions, roughly in order of risk:
   start scrolling when the finger moves.
 - Whether cells are sized right. Cells are laid out the way Nitro UI's own
   list does it (`NLSolve` with no width or height); a cell's width comes
-  from the native side.
+  from the native side. The feed gives each row a fixed height; whether a
+  15 point label with a 20 point line height really draws 20 points per
+  line, and whether a long name or a short line wraps on a narrow phone,
+  was not checked.
 - Whether a cell tree drawn inside the renderer callback is ready in time
   during fast scrolls, and how long a row takes in Hermes.
 - Real frame times for the three FrameBudget modes. The 6 ms budget and

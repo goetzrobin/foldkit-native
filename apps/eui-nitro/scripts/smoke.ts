@@ -137,7 +137,7 @@ try {
   await press('Back')
   await press('Native list')
   await wait(100)
-  check('the native list draws its first rows', phone.views.some(view => view.kind === 'Label' && view.text === 'Row 1'))
+  check('the native list draws its first posts', phone.views.some(view => view.kind === 'Label' && /^Like \d+$/.test(view.text ?? '')))
   await press('Back')
   await press('Frame budget')
   await press('No chunking')

@@ -96,11 +96,16 @@ The menu lists seven screens. Back, top left, returns to it.
 - **Typing.** A field, the text echoed under it, and a count such as
   `5 of 40 letters. 7 changes.` Typing past 40 letters cuts the field back
   to 40. Clear empties the field.
-- **Native list.** 2,000 rows (`Row 1`, `Not pressed`). It should scroll as
-  smoothly as any iPhone list. Pressing a row changes its second line to
-  `Pressed 1 times`, and only that row is drawn again. The line at the top
-  shows `Cell draws`, which goes up as you scroll (rows the phone asked
-  for). Add 100 adds rows at the end.
+- **Native list.** A feed of 2,000 made-up posts from athletes and
+  coaches. Each post has a round avatar with initials, the name, handle and
+  time on one line, 1 to 6 lines of text, sometimes a grey image tile, and
+  `Reply N`, `Repost N` and `Like N` under it, so rows have different
+  heights. It should scroll as smoothly as any iPhone list, with no row
+  cut off or overlapping the next. Tap Like: it reads `Liked N` with the
+  count one higher, and only that row is drawn again; tap again to undo.
+  Starting a scroll with your finger on Like should still scroll. The line
+  at the top shows `Cell draws`, which goes up as you scroll (rows the
+  phone asked for). Add 100 adds posts at the end.
 - **Touch.** A pad that reads `Down` while your finger rests on it and `Up`
   after; the press count goes up when you lift on the pad, not when you
   slide off first. Below it, a switch and a black tile. Drag the tile: it

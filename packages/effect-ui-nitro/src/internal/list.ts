@@ -164,7 +164,8 @@ export const makeListController = (owner: NitroNode, view: NListView, hooks: Lis
       const version = before === undefined ? 0 : before.item === item ? before.version : before.version + 1
       next.set(id, { item, version })
       entries.set(id, item)
-      descriptors.push({ id, type: ROW_TYPE, version })
+      const height = current!.height?.(item)
+      descriptors.push(height === undefined ? { id, type: ROW_TYPE, version } : { id, type: ROW_TYPE, version, height })
     }
     versions = next
     const estimate = current?.estimatedHeight
