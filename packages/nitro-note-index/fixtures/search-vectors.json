@@ -2682,6 +2682,75 @@
    }
   },
   {
+   "query": "λόγοσ",
+   "limit": 50,
+   "expected": {
+    "ids": [
+     "note-000146",
+     "note-000300",
+     "note-000334",
+     "note-000304",
+     "note-000353",
+     "note-000283",
+     "note-000360",
+     "note-000242",
+     "note-000023",
+     "note-000398",
+     "note-000128",
+     "note-000145",
+     "note-000248",
+     "note-000152",
+     "note-000189",
+     "note-000394",
+     "note-000181",
+     "note-000048",
+     "note-000236",
+     "note-000118",
+     "note-000161",
+     "note-000246",
+     "edge-04"
+    ],
+    "total": 23
+   }
+  },
+  {
+   "query": "οδοσ",
+   "limit": 50,
+   "expected": {
+    "ids": [
+     "edge-04"
+    ],
+    "total": 1
+   }
+  },
+  {
+   "query": "İSTANBUL",
+   "limit": 50,
+   "expected": {
+    "ids": [
+     "note-000172",
+     "note-000139",
+     "note-000278",
+     "note-000198",
+     "note-000003",
+     "note-000134",
+     "note-000195",
+     "note-000047",
+     "note-000317",
+     "note-000251",
+     "note-000256",
+     "note-000125",
+     "note-000331",
+     "note-000121",
+     "note-000008",
+     "note-000281",
+     "note-000026",
+     "edge-07"
+    ],
+    "total": 18
+   }
+  },
+  {
    "query": "café",
    "limit": 50,
    "expected": {

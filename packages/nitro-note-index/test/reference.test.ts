@@ -12,7 +12,7 @@ describe('words', () => {
   })
 
   it('keeps letters from any script, and keeps a decomposed accent with its letter', () => {
-    expect(words('Café Zürich ΟΔΟΣ 東京 café')).toEqual(['café', 'zürich', 'οδοσ', '東京', 'café'])
+    expect(words('Café Zürich ΟΔΟΣ 東京 cafe\u0301')).toEqual(['café', 'zürich', 'οδοσ', '東京', 'cafe\u0301'])
   })
 
   it('folds the Greek final sigma to the plain sigma, so both spellings match', () => {
@@ -84,9 +84,9 @@ describe('search', () => {
 
   it('does not treat a composed and a decomposed accent as the same letter', () => {
     // Plain code point comparison, the same in Swift, Kotlin and JavaScript. No Unicode normalization.
-    const accents = [note('composed', 'café', ''), note('decomposed', 'café', '')]
+    const accents = [note('composed', 'café', ''), note('decomposed', 'cafe\u0301', '')]
     expect(run(accents, 'café').ids).toEqual(['composed'])
-    expect(run(accents, 'café').ids).toEqual(['decomposed'])
+    expect(run(accents, 'cafe\u0301').ids).toEqual(['decomposed'])
     expect(run(accents, 'cafe').ids).toEqual(['decomposed'])
   })
 

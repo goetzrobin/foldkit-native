@@ -28,7 +28,7 @@ export const CHECK_EVERY = 256
 const WORD = /[\p{L}\p{M}\p{N}]+/gu
 
 export function normalize(text: string): string {
-  return text.toLowerCase().replaceAll('ς', 'σ')
+  return text.toLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
 export function words(text: string): string[] {
