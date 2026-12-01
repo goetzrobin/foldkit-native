@@ -30,7 +30,8 @@ export type RegisterOptions = Readonly<{
 
 export const registerApp = <Name extends string, Props, Model, Msg, Events, R, E>(
   component: Component.Members<Name, Props, Model, Msg, Events, R, Nitro.Elements, any>,
-  props: Props,
+  /** The root's props, or a function that makes them from the phone (to read `glassSupported`). */
+  props: Props | ((natives: Natives) => Props),
   /** The app's services, built once per window. Given the phone, so they can use it. */
   services: (natives: Natives) => Layer.Layer<Exclude<R, Nitro.Host | FrameBudget>, E, never> = () =>
     Layer.empty as never,
@@ -41,7 +42,7 @@ export const registerApp = <Name extends string, Props, Model, Msg, Events, R, E
     controller.view.setBackgroundColor(0xffffffff)
     const natives = makeNatives()
     const main = Layer.effectDiscard(
-      mountEffect(component, props, {
+      mountEffect(component, typeof props === 'function' ? (props as (natives: Natives) => Props)(natives) : props, {
         natives,
         rootView: controller.view as never,
         onHost: handle => {

@@ -1,0 +1,8 @@
+{
+  "name": "EuiNitro",
+  "entry": "src/index.ts",
+  "modules": [
+    "Modules/*",
+    "node_modules/nitro-ui-glass"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "euinitro",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "Modules/*"
+  ],
+  "scripts": {
+    "sync": "bash ../../scripts/sync-eui-nitro.sh",
+    "native": "bun scripts/init-native.ts && nitro-ui prepare",
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "bundle": "nitro-ui bundle --platform ios --output .nitro/check/main.js",
+    "typecheck": "tsc --noEmit",
+    "smoke": "bun scripts/smoke.ts .nitro/check/main.js"
+  },
+  "dependencies": {
+    "@effect/ui": "file:../../packages/effect-ui-nitro/vendor/effect-ui-0.0.0-9a74c82.tgz",
+    "effect": "4.1.6",
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-note-index": "workspace:*",
+    "nitro-ui-cli": "0.2.0",
+    "nitro-ui-core": "0.2.0",
+    "nitro-ui-glass": "0.2.0",
+    "nitro-ui-layout": "0.2.0",
+    "nitro-ui-navigation": "0.2.0",
+    "nitro-ui-renderer": "0.2.0",
+    "nitro-ui-runtime": "0.2.0",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "~6.0.3"
+  }
+}
