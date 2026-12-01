@@ -1,0 +1,28 @@
+{
+  "name": "effect-ui-nitro",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Effect UI programs on Nitro UI's native views, with no React.",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "measure": "vitest run test/measure.test.ts"
+  },
+  "peerDependencies": {
+    "@effect/ui": "*",
+    "effect": "^4.1.4",
+    "nitro-core": "*",
+    "nitro-ui-renderer": "0.2.0"
+  },
+  "devDependencies": {
+    "@effect/ui": "file:vendor/effect-ui-0.0.0-9a74c82.tgz",
+    "effect": "4.1.6",
+    "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+    "nitro-ui-layout": "0.2.0",
+    "nitro-ui-renderer": "0.2.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}
