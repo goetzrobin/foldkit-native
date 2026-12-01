@@ -1,0 +1,128 @@
+# Effect UI on Nitro: playground app
+
+A Nitro UI app with no React in its code. Its screens are Effect UI
+components drawn by the host in `packages/effect-ui-nitro`. How the host
+works is in `docs/EFFECT_UI_NITRO.md`.
+
+The program lives in `packages/effect-ui-nitro` (`src` and `playground`) and
+is tested there. `bun run sync` copies it into `src/lib`, and copies
+`packages/nitro-note-index` into `Modules/` as a local Nitro module. Git
+ignores both copies, and also `ios/` and `android/`, which `bun run native`
+makes from Nitro UI's templates.
+
+## Build on a Mac
+
+You need an Apple Silicon Mac, Xcode 27 and Bun. Run every command from
+this folder (`apps/eui-nitro`).
+
+```sh
+bun run sync      # copy the host, the screens and the note index into this app
+bun install       # install, then `nitro-ui prepare` runs Nitrogen for the modules
+bun run native    # make ios/ and android/ (once), then prepare again to link them
+```
+
+`bun install` and `bun run native` print `Prepared EuiNitro: resolved
+framework sources and 2 app modules.` The two modules are the note index
+and Liquid Glass.
+
+### Simulator
+
+```sh
+xcrun simctl list devices available   # pick an iPhone and copy its UDID
+xcrun simctl boot <UDID>
+open -a Simulator
+```
+
+Debug builds load their JavaScript from the dev server, so start it first,
+in its own terminal:
+
+```sh
+bun run start
+```
+
+Then press `i` in that terminal, or in a second terminal:
+
+```sh
+bun run ios --device <UDID>
+```
+
+For frame timing that is closer to a phone, build Release. It needs no dev
+server: Static Hermes compiles the JavaScript into the app.
+
+```sh
+bun run ios --device <UDID> --release
+```
+
+### iPhone
+
+1. `open ios/NitroUI.xcodeproj`
+2. Select the `NitroUI` target, then Signing & Capabilities. Pick your team.
+   If Xcode says the bundle identifier is taken, change
+   `com.example.euinitro` to one of your own.
+3. Product > Scheme > Edit Scheme > Run > Build Configuration: `Release`.
+   The JavaScript is then inside the app, and the phone does not need to
+   reach the dev server.
+4. Pick your iPhone as the run destination and press Run.
+
+A Debug build on a phone loads JavaScript from the dev server on your Mac.
+That was not tried.
+
+### After a change
+
+Change code in `packages/effect-ui-nitro` or `packages/nitro-note-index`,
+then run `bun run sync`. The dev server picks up the new files. After a
+change to the note index's Swift or its spec, run `bun install` again (it
+runs Nitrogen) and rebuild.
+
+## Checks that run without a Mac
+
+```sh
+bun run typecheck
+bun run bundle    # the iOS JavaScript bundle, to .nitro/check/main.js
+bun run smoke     # runs that bundle in Node against a fake phone
+```
+
+`smoke` loads the real bundle with Nitro's native side replaced by the
+fake views from `packages/effect-ui-nitro/src/testing`. It opens the menu,
+presses through Counter, opens the native list, and builds rows on the
+Frame budget screen. It checks the wiring, not UIKit or timing.
+
+## What each screen should show
+
+The menu lists seven screens. Back, top left, returns to it.
+
+- **Counter.** A large number and Minus, Reset and Plus. Each press changes
+  the number at once.
+- **Typing.** A field, the text echoed under it, and a count such as
+  `5 of 40 letters. 7 changes.` Typing past 40 letters cuts the field back
+  to 40. Clear empties the field.
+- **Native list.** 2,000 rows (`Row 1`, `Not pressed`). It should scroll as
+  smoothly as any iPhone list. Pressing a row changes its second line to
+  `Pressed 1 times`, and only that row is drawn again. The line at the top
+  shows `Cell draws`, which goes up as you scroll (rows the phone asked
+  for). Add 100 adds rows at the end.
+- **Touch.** A pad that reads `Down` while your finger rests on it and `Up`
+  after; the press count goes up when you lift on the pad, not when you
+  slide off first. A black tile below follows your finger and goes back to
+  the middle when you let go.
+- **Frame budget.** Pick Progressive, Atomic or No chunking, press Build 400
+  rows, and scroll or drag while it runs.
+  - Progressive: rows appear a few at a time. Late frames stay at or near 0
+    while computing.
+  - Atomic: no rows, then all 400 at once. Stop before the end shows
+    `Stopped. Nothing applied.`
+  - No chunking: the screen freezes until all rows appear. Late frames go
+    up.
+
+  The status line shows the chunks, the frames, and the compute time.
+  Drawing 400 rows at once is also work, so Atomic and No chunking can show
+  a late frame at the end even when computing was split.
+- **Search.** The field reads `Search 20000 notes` once the notes are
+  loaded (making them takes a moment when the screen opens). Typing shows
+  `N matches. Searched in X ms, off the main thread.` and the matching
+  titles. Typing fast should not stutter: each key press only sends the
+  text, and the search runs in Swift on a background thread.
+- **Glass.** A panel over black and white stripes that you can drag up and
+  down. On iOS 26 and later it is Liquid Glass and the line below says
+  `Liquid Glass is on.`; elsewhere it is a plain view and says so. The
+  button switches between regular and clear glass.
