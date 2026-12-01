@@ -26,6 +26,11 @@
  * recognisers; typing from the text field's listener. The host keeps the
  * handlers per element (`setEvents`) and looks them up when a recogniser
  * fires, so a re-render never touches the recognisers.
+ *
+ * Motion: the host sets a view's translation itself, not through the
+ * vendored setter, so it can do it as a spring (`translationSpring` in the
+ * style) and stop a running spring before the next move. A view with
+ * `.drag(...)` is moved by its own pan recogniser, with no Message per step.
  */
 import type * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
@@ -52,6 +57,7 @@ import {
   type NTextInput,
   type NView,
   type Natives,
+  type Point3D,
 } from './nitro/types.ts'
 import { applyLayoutProps } from './vendor/nitro-ui/LayoutPropSetters.ts'
 import type { LayoutStyleProps } from './vendor/nitro-ui/LayoutStyleProps.ts'
@@ -72,7 +78,27 @@ const DEFAULT_LAYOUT: Readonly<Record<string, LayoutStyleProps>> = {
 /** Style keys a label takes itself. The rest go through the shared setters. */
 const TEXT_KEYS = ['color', 'fontSize', 'fontWeight', 'lineHeight', 'textAlign'] as const
 
+/** Style keys the host applies itself, to move the view (see `moveTo`). */
+const MOTION_KEYS = ['translateX', 'translateY', 'translateZ', 'translationSpring'] as const
+
 const PRESS_EVENTS = ['press', 'pressIn', 'pressOut'] as const
+
+const without = (bag: Bag | undefined, keys: ReadonlyArray<string>): Bag | undefined => {
+  if (bag === undefined) return undefined
+  const out: Bag = {}
+  for (const key in bag) if (!keys.includes(key)) out[key] = bag[key]
+  return out
+}
+
+/** Where the style puts the view. */
+const translationOf = (style: Bag | undefined): Point3D => ({
+  x: (style?.['translateX'] as number | undefined) ?? 0,
+  y: (style?.['translateY'] as number | undefined) ?? 0,
+  z: (style?.['translateZ'] as number | undefined) ?? 0,
+})
+
+const springOf = (option: Nitro.DragOptions['springBack']): Nitro.Spring | undefined =>
+  option === true ? Nitro.DEFAULT_SPRING : option === false ? undefined : option
 
 export type NitroHostHandle = Readonly<{
   host: Renderer.Host<NitroNode>
@@ -222,7 +248,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     if (!node.released) return
     node.released = false
     if (node.tag === 'textInput') listenToTextInput(node, node.view as NTextInput)
-    if (Object.keys(node.handlers).length > 0) gestures.add(node)
+    if (Object.keys(node.handlers).length > 0 || node.props[Nitro.DRAG] !== undefined) gestures.add(node)
     if (node.tag === 'list') {
       const list = makeListController(node, node.view as NListView, listHooks)
       lists.set(node, list)
@@ -236,12 +262,34 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
   const styleSetters = (node: NitroNode) =>
     node.tag === 'text' ? stylePropSetters : (containerStylePropSetters as typeof stylePropSetters)
 
-  const lookOf = (node: NitroNode): Bag | undefined => {
-    const style = node.props['style'] as Bag | undefined
-    if (style === undefined || node.tag !== 'text') return style
-    const look: Bag = {}
-    for (const key in style) if (!(TEXT_KEYS as ReadonlyArray<string>).includes(key)) look[key] = style[key]
-    return look
+  /** The style keys that go through the vendored setters. */
+  const ownKeys = (node: NitroNode): ReadonlyArray<string> =>
+    node.tag === 'text' ? [...TEXT_KEYS, ...MOTION_KEYS] : MOTION_KEYS
+
+  const lookOf = (node: NitroNode): Bag | undefined => without(node.props['style'] as Bag | undefined, ownKeys(node))
+
+  // MOTION
+
+  /** Stops a spring still moving the view. It stays where it is now. */
+  const stopMotion = (node: NitroNode): void => {
+    const motion = node.motion
+    node.motion = undefined
+    // Only while it runs: an animator that has finished has nothing to stop.
+    if (motion !== undefined && natives.now() < motion.until) motion.animator.stopAnimation(true)
+  }
+
+  /** Moves the view to `to`: at once, or as a spring that runs on the phone. */
+  const moveTo = (node: NitroNode, to: Point3D, spring: Nitro.Spring | undefined): void => {
+    const view = node.view
+    if (view === undefined) return
+    stopMotion(node)
+    if (spring === undefined) {
+      view.setTranslation(to.x, to.y, to.z)
+      return
+    }
+    const animator = view.animateSpring(spring.duration, spring.damping, () => view.setTranslation(to.x, to.y, to.z))
+    animator.startAnimation()
+    node.motion = { animator, until: natives.now() + spring.duration * 1000 }
   }
 
   const setPressed = (node: NitroNode, isPressed: boolean): void => {
@@ -304,6 +352,35 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
       return touch
     }
     const pan = natives.createPan()
+    if (kind === 'drag') {
+      // Each step reads the pan's translation and makes one setTranslation
+      // call. That is still JavaScript on every step: Nitro UI has no drag
+      // that stays on the native side. But nothing else runs: no Message,
+      // no update, no draw.
+      pan.onPan = (recognizer: NPanGestureRecognizer) => {
+        const view = node.view!
+        const state = recognizer.state
+        if (state === GestureState.Began) {
+          stopMotion(node)
+          node.dragFrom = view.translation
+        }
+        const from = node.dragFrom ?? view.translation
+        const moved = recognizer.translation(rootView)
+        const at = { x: from.x + moved.x, y: from.y + moved.y, z: from.z }
+        if (state === GestureState.Began || state === GestureState.Changed) {
+          view.setTranslation(at.x, at.y, at.z)
+          return
+        }
+        node.dragFrom = undefined
+        const speed = recognizer.velocity(rootView)
+        const options = node.props[Nitro.DRAG] as Nitro.DragOptions | undefined
+        const spring = springOf(options?.springBack)
+        if (spring !== undefined) moveTo(node, translationOf(node.props['style'] as Bag | undefined), spring)
+        else view.setTranslation(at.x, at.y, at.z)
+        fire(node, 'dragEnd', { translationX: at.x, translationY: at.y, velocityX: speed.x, velocityY: speed.y })
+      }
+      return pan
+    }
     pan.onPan = (recognizer: NPanGestureRecognizer) => {
       fire(node, 'pan', panPayload(recognizer.state, recognizer))
     }
@@ -319,7 +396,9 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
     const pressNeedsTouch =
       has('pressIn') || has('pressOut') || node.props[Nitro.PRESSED_STYLE] !== undefined
     if (PRESS_EVENTS.some(has)) wants.add(pressNeedsTouch ? 'touch' : 'tap')
-    if (has('pan')) wants.add('pan')
+    // A dragged view's pan moves it; it sends no pan events.
+    if (node.props[Nitro.DRAG] !== undefined) wants.add('drag')
+    else if (has('pan')) wants.add('pan')
     const same = wants.size === node.gestures.size && [...wants].every(kind => node.gestures.has(kind))
     if (same) return
     for (const [kind, recognizer] of node.gestures) {
@@ -339,18 +418,15 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
 
   const setLook = (node: NitroNode, style: Bag | undefined, previous: Bag | undefined): void => {
     const view = node.view!
-    if (node.tag !== 'text') {
-      applyStyleProps(view, style, previous, styleSetters(node) as never)
-      return
+    const keys = ownKeys(node)
+    applyStyleProps(view, without(style, keys), without(previous, keys), styleSetters(node) as never)
+    const to = translationOf(style)
+    const from = translationOf(previous)
+    if (to.x !== from.x || to.y !== from.y || to.z !== from.z) {
+      moveTo(node, to, style?.['translationSpring'] as Nitro.Spring | undefined)
     }
+    if (node.tag !== 'text') return
     const label = view as NLabel
-    const split = (bag: Bag | undefined) => {
-      if (bag === undefined) return undefined
-      const look: Bag = {}
-      for (const key in bag) if (!(TEXT_KEYS as ReadonlyArray<string>).includes(key)) look[key] = bag[key]
-      return look
-    }
-    applyStyleProps(view, split(style), split(previous), stylePropSetters as never)
     const value = (key: string) => style?.[key]
     const color = value('color') as string | number | undefined
     label.color = color === undefined ? 0x000000ff : processColor(color)
@@ -374,6 +450,7 @@ export const makeHost = (natives: Natives, rootView: NView): NitroHostHandle => 
         setLook(node, value as Bag | undefined, previous as Bag | undefined)
         return
       case Nitro.PRESSED_STYLE:
+      case Nitro.DRAG:
         gestures.add(node)
         return
       case 'contentLayout':

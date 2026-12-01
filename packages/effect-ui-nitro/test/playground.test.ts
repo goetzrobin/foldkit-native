@@ -89,7 +89,7 @@ describe('the playground', () => {
       }),
     ))
 
-  it('touch: Down while the finger rests, a press when it lifts, and the tile follows a pan', () =>
+  it('touch: Down while the finger rests, and a press when it lifts', () =>
     run(
       Effect.gen(function* () {
         const { app, phone } = yield* start()
@@ -102,12 +102,47 @@ describe('the playground', () => {
         yield* app.settle
         expect(app.text('touch-pad-state')).toBe('Up')
         expect(app.text('touch-presses')).toBe('Presses: 1')
+      }),
+    ))
+
+  it('touch, Direct (the default): the tile follows with no Message per step, one on release, and springs back', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start()
+        yield* open(app, 'Touch')
+        const tile = app.view('touch-tile')
+        const before = app.handle.stats.dispatched
         yield* app.pan('touch-tile', 'began', { x: 0, y: 0 })
         yield* app.pan('touch-tile', 'changed', { x: 40, y: -10 })
-        expect(app.text('touch-pan')).toContain('Tile at 40, -10')
-        expect(phone.log.some(line => line.includes('setTranslation(40, -10, 0)'))).toBe(true)
+        yield* app.pan('touch-tile', 'changed', { x: 50, y: -12 })
+        expect(app.handle.stats.dispatched).toBe(before)
+        expect(tile.translation).toEqual({ x: 50, y: -12, z: 0 })
+        expect(app.text('touch-pan')).toBe('Drags: 0. Last let go at 0, 0')
         yield* app.pan('touch-tile', 'ended', { x: 60, y: 0 })
-        expect(app.text('touch-pan')).toContain('Tile at 0, 0')
+        expect(app.handle.stats.dispatched).toBe(before + 1)
+        expect(app.text('touch-pan')).toBe('Drags: 1. Last let go at 60, 0')
+        expect(tile.springs).toHaveLength(1)
+        expect(tile.translation).toEqual({ x: 0, y: 0, z: 0 })
+      }),
+    ))
+
+  it('touch, Through Effect UI: each step is a Message that moves the tile at once; the release springs back', () =>
+    run(
+      Effect.gen(function* () {
+        const { app, phone } = yield* start()
+        yield* open(app, 'Touch')
+        yield* app.press('touch-effect')
+        const tile = app.view('touch-tile')
+        yield* app.pan('touch-tile', 'began', { x: 0, y: 0 })
+        yield* app.pan('touch-tile', 'changed', { x: 40, y: -10 })
+        expect(app.text('touch-pan')).toBe('Tile at 40, -10. Pan steps: 2')
+        expect(phone.log).toContain(`#${tile.id} View.setTranslation(40, -10, 0)`)
+        expect(tile.springs).toHaveLength(0)
+        yield* app.pan('touch-tile', 'ended', { x: 60, y: 0 })
+        expect(app.text('touch-pan')).toBe('Tile at 0, 0. Pan steps: 3')
+        expect(tile.springs).toHaveLength(1)
+        expect(phone.log).toContain(`#${tile.id} View.setTranslation(0, 0, 0) in spring`)
+        expect(tile.translation).toEqual({ x: 0, y: 0, z: 0 })
       }),
     ))
 

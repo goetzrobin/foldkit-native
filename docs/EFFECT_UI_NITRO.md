@@ -45,6 +45,16 @@ React host config (`NitroRendererHostConfig.ts`) does, without React:
   does not touch the recognisers.
 - A view removed and not put back in the same draw lets go of its
   recognisers and listeners.
+- Motion: the host sets `translateX`, `translateY` and `translateZ` itself.
+  With `translationSpring: { duration, damping }` in the style, a change
+  moves the view as a UIKit spring (`animateSpring`); without it the view
+  jumps. A new move stops a running spring where it is. Leave the spring
+  off while a finger drags, and set it for the move back.
+- `.drag({ springBack })` lets the host's own pan recogniser move the view:
+  one `setTranslation` per step, with no Message and no draw, and one
+  `dragEnd` event (translation and velocity) when the finger lifts. This is
+  still JavaScript on each step, as Nitro UI has no drag that stays on the
+  native side, but it is the least work a step can be.
 
 `natives.ts` makes the real views. Views come from
 `nitro-ui-renderer/hybrids`; the list, the recognisers and Liquid Glass are

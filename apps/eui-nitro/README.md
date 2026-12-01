@@ -103,8 +103,14 @@ The menu lists seven screens. Back, top left, returns to it.
   for). Add 100 adds rows at the end.
 - **Touch.** A pad that reads `Down` while your finger rests on it and `Up`
   after; the press count goes up when you lift on the pad, not when you
-  slide off first. A black tile below follows your finger and goes back to
-  the middle when you let go.
+  slide off first. Below it, a switch and a black tile. Drag the tile: it
+  follows your finger and springs back to the middle when you let go.
+  - Direct (the default): the host moves the tile, with no Message per
+    step. The line under the tile reads `Drags: N. Last let go at x, y`
+    and changes only when you let go.
+  - Through Effect UI: each step is a Message and a draw. The line reads
+    `Tile at x, y. Pan steps: N` and changes as you drag. If the tile lags
+    the finger here but not in Direct, the Message path is the cost.
 - **Frame budget.** Pick Progressive, Atomic or No chunking, press Build 400
   rows, and scroll or drag while it runs.
   - Progressive: rows appear a few at a time. Late frames stay at or near 0

@@ -225,6 +225,75 @@ describe('NitroHost as a Renderer.Host', () => {
     ])
   })
 
+  it('translation: jumps without translationSpring, springs with it, and a new move stops a running spring', () => {
+    const { phone, host, root, viewOf } = start()
+    const box = host.createElement('view', {})
+    host.insertBefore(root, box, undefined)
+    host.setProp(box, 'style', { opacity: 1, translateX: 40, translateY: -10 })
+    host.commit?.()
+    const native = viewOf(box)
+    expect(native.springs).toHaveLength(0)
+    expect(phone.log).toContain(`#${native.id} View.setTranslation(40, -10, 0)`)
+    host.setProp(box, 'style', { opacity: 1, translateX: 0, translateY: 0, translationSpring: { duration: 0.4, damping: 0.7 } })
+    host.commit?.()
+    expect(native.springs.map(each => [each.duration, each.dampingRatio, each.state])).toEqual([[0.4, 0.7, 'started']])
+    expect(phone.log).toContain(`#${native.id} View.setTranslation(0, 0, 0) in spring`)
+    expect(native.translation).toEqual({ x: 0, y: 0, z: 0 })
+    // The same translation again: no new spring.
+    host.setProp(box, 'style', { opacity: 0.5, translateX: 0, translateY: 0, translationSpring: { duration: 0.4, damping: 0.7 } })
+    expect(native.springs).toHaveLength(1)
+    // A move while the spring runs stops it first.
+    host.setProp(box, 'style', { opacity: 0.5, translateX: 5, translateY: 0 })
+    expect(native.springs[0]!.state).toBe('stopped')
+    expect(phone.log.slice(-2)).toEqual([`#${native.id} View.stopAnimation(true)`, `#${native.id} View.setTranslation(5, 0, 0)`])
+  })
+
+  it('drag: the pan moves the view with no event per step, one dragEnd, and springBack goes home', () => {
+    const { phone, host, root, viewOf, calls, dispatch } = start()
+    const tile = host.createElement('view', {})
+    host.setProp(tile, 'drag', { springBack: true })
+    host.setEvents(tile, { dragEnd: 'Dropped', pan: 'Panned' }, dispatch, {})
+    host.insertBefore(root, tile, undefined)
+    host.commit?.()
+    const native = viewOf(tile)
+    expect(native.recognizers.map(each => each.kind)).toEqual(['Pan'])
+    phone.pan(native, 'began', { x: 0, y: 0 })
+    phone.pan(native, 'changed', { x: 12, y: -4 })
+    phone.pan(native, 'changed', { x: 30, y: 5 })
+    expect(calls).toEqual([])
+    expect(native.translation).toEqual({ x: 30, y: 5, z: 0 })
+    expect(phone.log).toContain(`#${native.id} View.setTranslation(12, -4, 0)`)
+    expect(native.springs).toHaveLength(0)
+    phone.pan(native, 'ended', { x: 31, y: 6 }, { x: 200, y: -50 })
+    expect(calls).toEqual([
+      { event: 'dragEnd', payload: { translationX: 31, translationY: 6, velocityX: 200, velocityY: -50 } },
+    ])
+    expect(native.springs).toHaveLength(1)
+    expect(phone.log).toContain(`#${native.id} View.setTranslation(0, 0, 0) in spring`)
+    expect(native.translation).toEqual({ x: 0, y: 0, z: 0 })
+  })
+
+  it('drag without springBack: the view stays where it was let go, and the next drag starts there', () => {
+    const { phone, host, root, viewOf, calls, dispatch } = start()
+    const tile = host.createElement('view', {})
+    host.setProp(tile, 'drag', {})
+    host.setEvents(tile, { dragEnd: 'Dropped' }, dispatch, {})
+    host.insertBefore(root, tile, undefined)
+    host.commit?.()
+    const native = viewOf(tile)
+    phone.pan(native, 'began', { x: 0, y: 0 })
+    phone.pan(native, 'ended', { x: 20, y: 10 })
+    expect(native.translation).toEqual({ x: 20, y: 10, z: 0 })
+    phone.pan(native, 'began', { x: 0, y: 0 })
+    phone.pan(native, 'ended', { x: 5, y: 5 })
+    expect(native.translation).toEqual({ x: 25, y: 15, z: 0 })
+    expect(native.springs).toHaveLength(0)
+    expect(calls.map(call => call.payload)).toEqual([
+      { translationX: 20, translationY: 10, velocityX: 0, velocityY: 0 },
+      { translationX: 25, translationY: 15, velocityX: 0, velocityY: 0 },
+    ])
+  })
+
   it('a view removed for good lets go of its recognisers at commit; one moved in the same flush keeps them', () => {
     const { phone, host, root, viewOf, dispatch } = start()
     const gone = host.createElement('pressable', {})

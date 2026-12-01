@@ -6,7 +6,7 @@
 import type * as Renderer from '@effect/ui/Renderer'
 import type * as View from '@effect/ui/View'
 
-import type { ListenerSubscription, NGestureRecognizer, NView } from '../nitro/types.ts'
+import type { ListenerSubscription, NAnimator, NGestureRecognizer, NView, Point3D } from '../nitro/types.ts'
 
 export type NodeKind =
   /** A native view. */
@@ -36,6 +36,10 @@ export class NitroNode {
   /** Let go of its recognisers and listeners: removed and not put back by the end of a flush. */
   released = false
   isPressed = false
+  /** A spring moving the view, and when (by `now()`) it is done. */
+  motion: { readonly animator: NAnimator; readonly until: number } | undefined = undefined
+  /** With `.drag(...)`: the view's translation when the finger came down. */
+  dragFrom: Point3D | undefined = undefined
 
   constructor(
     readonly kind: NodeKind,

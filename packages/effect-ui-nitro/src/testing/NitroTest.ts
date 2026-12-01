@@ -29,7 +29,7 @@ export interface Mounted<Model, Msg> {
   /** A tap, or a finger down and up when the view listens for press in and out. */
   readonly press: (id: string) => Effect.Effect<void>
   readonly type: (id: string, text: string) => Effect.Effect<void>
-  readonly pan: (id: string, phase: 'began' | 'changed' | 'ended', at: Point) => Effect.Effect<void>
+  readonly pan: (id: string, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => Effect.Effect<void>
   /** One frame on the fake clock, then a settle. */
   readonly frame: (ms?: number) => Effect.Effect<number>
 }
@@ -81,7 +81,7 @@ export const mount = <Name extends string, Props, Model, Msg, Events, R>(
           }
         }),
       type: (id, text) => act(() => view(id).type(text)),
-      pan: (id, phase, at) => act(() => phone.pan(view(id), phase, at)),
+      pan: (id, phase, at, speed) => act(() => phone.pan(view(id), phase, at, speed)),
       frame: ms => act(() => phone.frame(ms)),
     }
     return mounted

@@ -12,6 +12,10 @@
  * list asks for cells only after the JavaScript turn that applied the
  * snapshot (through the `queueMicrotask` it was made with).
  *
+ * Animations run at once: `animateSpring(...).startAnimation()` calls the
+ * changes straight away, and each view change made inside them is logged
+ * with ` in spring`, as in `#4 View.setTranslation(0, 0, 0) in spring`.
+ *
  * Time is fake too. `now()` only moves when a test calls `advance(ms)` or
  * `frame()`. `requestAnimationFrame` callbacks wait until `frame()`.
  */
@@ -20,6 +24,7 @@ import type {
   FontWeight,
   ListItemDescriptor,
   ListenerSubscription,
+  NAnimator,
   NContainerView,
   NGestureRecognizer,
   NGlassView,
@@ -33,6 +38,7 @@ import type {
   NView,
   Natives,
   Point,
+  Point3D,
   TextAlignment,
   TextInputChange,
 } from '../nitro/types.ts'
@@ -68,6 +74,11 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
   maskedCorners: Array<'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'> = []
   cornerCurve: 'circular' | 'continuous' = 'circular'
   isUserInteractionEnabled = true
+  translation: Point3D = { x: 0, y: 0, z: 0 }
+  /** Every spring asked of this view, in order. */
+  readonly springs: Array<FakeAnimator> = []
+  /** Inside a running animation's changes. */
+  private animating = false
 
   // Label.
   color = 0x000000ff
@@ -137,7 +148,21 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
     this.hidden = hidden
   }
   setTranslation(x: number, y: number, z: number): void {
-    this.note(`setTranslation(${x}, ${y}, ${z})`)
+    this.note(`setTranslation(${x}, ${y}, ${z})${this.animating ? ' in spring' : ''}`)
+    this.translation = { x, y, z }
+  }
+  animateSpring(duration: number, dampingRatio: number, animations: () => void): NAnimator {
+    this.note(`animateSpring(${duration}, ${dampingRatio})`)
+    const animator = new FakeAnimator(duration, dampingRatio, () => {
+      this.animating = true
+      try {
+        animations()
+      } finally {
+        this.animating = false
+      }
+    }, line => this.note(line))
+    this.springs.push(animator)
+    return animator
   }
   setScale(x: number, y: number, z: number): void {
     this.note(`setScale(${x}, ${y}, ${z})`)
@@ -298,6 +323,29 @@ export class FakeView implements NContainerView, NLabel, NTextInput, NScrollView
   }
 }
 
+/** A spring. `startAnimation()` makes its changes at once. */
+export class FakeAnimator implements NAnimator {
+  state: 'ready' | 'started' | 'stopped' = 'ready'
+  constructor(
+    readonly duration: number,
+    readonly dampingRatio: number,
+    private readonly changes: () => void,
+    private readonly note: (line: string) => void,
+  ) {}
+  startAnimation(): void {
+    this.note('startAnimation()')
+    this.state = 'started'
+    this.changes()
+  }
+  pauseAnimation(): void {
+    this.note('pauseAnimation()')
+  }
+  stopAnimation(withoutFinishing?: boolean): void {
+    this.note(`stopAnimation(${withoutFinishing === true})`)
+    this.state = 'stopped'
+  }
+}
+
 export type FakeRecognizer = FakeTap | FakeLongPress | FakePan
 
 abstract class FakeGesture implements NGestureRecognizer {
@@ -353,7 +401,8 @@ export interface FakePhone extends Natives {
   readonly tap: (view: FakeView) => void
   /** A finger down (`pressIn`), then up inside (`press`) or after sliding off (`cancel`). */
   readonly touch: (view: FakeView, phase: 'down' | 'up' | 'cancel') => void
-  readonly pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point) => void
+  /** A finger drags: `at` is how far it moved since `began`, `speed` in points per second. */
+  readonly pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed?: Point) => void
   /** Every recogniser made so far, live or disposed. */
   readonly recognizers: Array<FakeRecognizer>
 }
@@ -458,9 +507,10 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
       press.onLongPress?.(press, view)
       if (phase !== 'down') press.state = GestureState.Possible
     },
-    pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point) => {
+    pan: (view: FakeView, phase: 'began' | 'changed' | 'ended', at: Point, speed: Point = { x: 0, y: 0 }) => {
       const pan = recognizerOf(view, 'Pan')
       pan.at = at
+      pan.speed = speed
       pan.state = phase === 'began' ? GestureState.Began : phase === 'changed' ? GestureState.Changed : GestureState.Ended
       pan.onPan?.(pan, view)
       if (phase === 'ended') pan.state = GestureState.Possible

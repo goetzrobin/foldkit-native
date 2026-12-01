@@ -30,6 +30,24 @@ export interface Frame {
   readonly height: number
 }
 
+/** A point in 3D, in points. */
+export interface Point3D {
+  readonly x: number
+  readonly y: number
+  readonly z: number
+}
+
+/**
+ * A UIViewPropertyAnimator on iOS. It does nothing until `startAnimation()`.
+ * From `src/specs/Animations/Animator.nitro.ts`.
+ */
+export interface NAnimator {
+  startAnimation(afterDelay?: number): void
+  pauseAnimation(): void
+  /** Stops where the view is now. With `true`, no completion runs. */
+  stopAnimation(withoutFinishing?: boolean): void
+}
+
 /** Something to call `remove()` on to stop listening. */
 export interface ListenerSubscription {
   remove(): void
@@ -49,6 +67,7 @@ export interface NView {
   setBorderColor(color?: number): void
   setHidden(hidden: boolean): void
   setTranslation(x: number, y: number, z: number): void
+  readonly translation: Point3D
   setScale(x: number, y: number, z: number): void
   setRotation(degrees: number): void
   getFrame(): Frame
@@ -57,6 +76,11 @@ export interface NView {
   removeChild(child: NView): void
   afterUpdate(): void
   setGestureRecognizers(recognizers?: Array<NGestureRecognizer>): void
+  /**
+   * The view changes made in `animations` happen as a spring. `duration` in
+   * seconds; a `dampingRatio` of 1 settles with no bounce.
+   */
+  animateSpring(duration: number, dampingRatio: number, animations: () => void): NAnimator
 }
 
 /** What `Application.createView()` returns. */

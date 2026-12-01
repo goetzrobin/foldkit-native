@@ -39,9 +39,28 @@ export type { NitroNode }
 export type Node = NitroNode
 
 export type Layout = LayoutStyleProps
-export type Look = StyleProps
 
-export interface TextLook extends Omit<StyleProps, 'background' | 'boxShadow'> {
+/** A spring, as UIKit's `UIViewPropertyAnimator(duration:dampingRatio:)` takes it. */
+export interface Spring {
+  /** Seconds. */
+  readonly duration: number
+  /** 1 settles with no bounce; nearer 0 bounces more. */
+  readonly damping: number
+}
+
+export const DEFAULT_SPRING: Spring = { duration: 0.5, damping: 0.8 }
+
+export interface Look extends StyleProps {
+  /**
+   * When set, a change to `translateX`, `translateY` or `translateZ` moves
+   * the view there as this spring, on the phone. When not set, it jumps.
+   * Leave it off while a finger drags the view, so it keeps up with the
+   * finger, and set it for the move back.
+   */
+  readonly translationSpring?: Spring | undefined
+}
+
+export interface TextLook extends Omit<Look, 'background' | 'boxShadow'> {
   readonly background?: ColorValue | undefined
   readonly color?: ColorValue | undefined
   readonly fontSize?: number | undefined
@@ -127,6 +146,21 @@ export interface PanPayload {
   readonly velocityY: number
 }
 
+/** Where a dragged view was let go. See `.drag(...)`. */
+export interface DragEndPayload {
+  /** The view's translation when the finger lifted, before any spring back. */
+  readonly translationX: number
+  readonly translationY: number
+  /** Points per second as the finger lifted. */
+  readonly velocityX: number
+  readonly velocityY: number
+}
+
+export interface DragOptions {
+  /** Spring back to the style's translation (0, 0 unless set) when the finger lifts. `true` uses `DEFAULT_SPRING`. */
+  readonly springBack?: boolean | Spring | undefined
+}
+
 export interface TextPayload {
   readonly text: string
 }
@@ -138,8 +172,10 @@ export interface Events {
   readonly pressIn: PressPayload
   /** That finger lifted, or slid away. */
   readonly pressOut: PressPayload
-  /** A finger is dragging on the view. */
+  /** A finger is dragging on the view. Not sent for a view with `.drag(...)`. */
   readonly pan: PanPayload
+  /** A finger let go of a view with `.drag(...)`. */
+  readonly dragEnd: DragEndPayload
 }
 
 export interface TextInputEvents {
@@ -192,6 +228,7 @@ declare module '@effect/ui/Command' {
 /** Prop names the host reads that are not in a tag's `props`. */
 export const PRESSED_STYLE = 'pressedStyle'
 export const LAYOUT = 'layout'
+export const DRAG = 'drag'
 
 type AnyOptions = { readonly style: object; readonly props: object }
 
@@ -288,6 +325,17 @@ export class LayoutElement<
   override onMount(mount: Mount.Issued<Msg | Component.Noop | View.MountHint, any, Node, never>): never
   override onMount(mount: View.Mount<Msg>): any {
     return (super.onMount as any)(mount)
+  }
+
+  /**
+   * The host moves the view with the finger itself: each pan step is one
+   * `setTranslation` call, with no Message and no draw. JavaScript still
+   * runs on each step, since Nitro UI has no drag that stays on the native
+   * side, but that is all it does. One `dragEnd` event comes when the
+   * finger lifts. The view sends no `pan` events while this is set.
+   */
+  drag(options: DragOptions = {}): this {
+    return this.prop(DRAG, options)
   }
 
   children<const C extends ReadonlyArray<NoTextInput<Msg, any>>>(
