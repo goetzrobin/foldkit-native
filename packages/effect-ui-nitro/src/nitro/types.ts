@@ -206,5 +206,6 @@ export interface Natives {
   readonly layout: LayoutAPI
   now(): number
   requestAnimationFrame(callback: (time: number) => void): number
+  cancelAnimationFrame(id: number): void
   queueMicrotask(callback: () => void): void
 }
