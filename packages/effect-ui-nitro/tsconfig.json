@@ -3,14 +3,31 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "types": [],
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
-    "exactOptionalPropertyTypes": false
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "nitro-note-index/*": [
+        "../nitro-note-index/src/*"
+      ],
+      "effect": [
+        "./node_modules/effect/dist/index.d.ts"
+      ],
+      "effect/*": [
+        "./node_modules/effect/dist/*"
+      ]
+    }
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test",
+    "playground"
+  ]
 }

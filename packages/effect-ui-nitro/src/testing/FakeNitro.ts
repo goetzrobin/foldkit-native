@@ -362,6 +362,8 @@ export type FakePhoneOptions = Readonly<{
   glass?: boolean
   width?: number
   height?: number
+  /** Milliseconds the clock moves on each `now()`, so timed work in a test takes time. Default 0. */
+  msPerNow?: number
   /** How `queueMicrotask` is done. Default: the real one. */
   queueMicrotask?: (run: () => void) => void
 }>
@@ -420,7 +422,10 @@ export const makeFakePhone = (options: FakePhoneOptions = {}): FakePhone => {
     get layout() {
       return (globalThis as unknown as { nitroLayout: Natives['layout'] }).nitroLayout
     },
-    now: () => clock,
+    now: () => {
+      clock += options.msPerNow ?? 0
+      return clock
+    },
     requestAnimationFrame: (callback: (time: number) => void) => {
       const id = ++frameIds
       frames.push({ id, callback })

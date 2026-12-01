@@ -43,10 +43,10 @@ export const settle: Effect.Effect<void> = Effect.gen(function* () {
 export const mount = <Name extends string, Props, Model, Msg, Events, R>(
   component: Component.Members<Name, Props, Model, Msg, Events, R, Nitro.Elements, any>,
   props: Props,
-  options: FakePhoneOptions = {},
+  options: FakePhoneOptions & { readonly phone?: FakePhone } = {},
 ): Effect.Effect<Mounted<Model, Msg>, never, Exclude<R, Nitro.Host> | Scope.Scope> =>
   Effect.gen(function* () {
-    const phone = makeFakePhone(options)
+    const phone = options.phone ?? makeFakePhone(options)
     let handle: NitroHostHandle | undefined
     const root = yield* mountEffect(component, props, {
       natives: phone,
