@@ -78,3 +78,10 @@ export class NoteSearch extends Context.Service<NoteSearch, NoteSearchShape>()('
     })),
   ).pipe(Layer.provideMerge(TestNoteIndex.layer()))
 }
+
+/** The results stream, for code that has NoteSearch in its context, such as an Effect UI Subscription. */
+export const results: Stream.Stream<SearchResults, never, NoteSearch> = Stream.unwrap(
+  Effect.gen(function* () {
+    return (yield* NoteSearch).results
+  }),
+)

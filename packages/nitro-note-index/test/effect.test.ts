@@ -1,6 +1,6 @@
 import { Effect, Exit, Fiber, Layer, Scope, Stream } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { NoteSearch, NoteSearchError, TestNoteIndex } from '../src/effect/index.ts'
+import { NoteSearch, NoteSearchError, results, TestNoteIndex } from '../src/effect/index.ts'
 import type { Note } from '../src/types.ts'
 
 const notes: Note[] = [
@@ -10,6 +10,12 @@ const notes: Note[] = [
 
 /** Lets other fibers and resolved promises run. */
 const settle = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
+/** Lets other fibers run until `ready` holds, or gives up after 200 rounds. */
+const until = (ready: () => boolean) =>
+  Effect.gen(function* () {
+    for (let round = 0; round < 200 && !ready(); round++) yield* settle
+  })
 
 /** Builds NoteSearch.Test in a scope the test closes itself. */
 const withTestLayer = <A, E>(
@@ -30,12 +36,12 @@ describe('NoteSearch', () => {
         const search = yield* NoteSearch
         const { fake, clock } = yield* TestNoteIndex
         const loading = yield* search.load(notes).pipe(Effect.forkChild)
-        yield* settle
+        yield* until(() => clock.pending > 0)
         clock.advance(0)
         yield* Fiber.join(loading)
         expect(fake.listenerCount).toBe(0)
         const fiber = yield* search.results.pipe(Stream.take(3), Stream.runCollect, Effect.forkChild)
-        yield* settle
+        yield* until(() => fake.listenerCount === 1)
         expect(fake.listenerCount).toBe(1)
         for (const text of ['apple', 'banana', 'pie']) {
           yield* search.query(text)
@@ -51,6 +57,20 @@ describe('NoteSearch', () => {
       }),
     ))
 
+  it('the free `results` stream reads NoteSearch from the context', () =>
+    withTestLayer(() =>
+      Effect.gen(function* () {
+        const search = yield* NoteSearch
+        const { fake, clock } = yield* TestNoteIndex
+        const fiber = yield* results.pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
+        yield* until(() => fake.listenerCount === 1)
+        expect(fake.listenerCount).toBe(1)
+        yield* search.query('anything')
+        clock.advance(100)
+        expect((yield* Fiber.join(fiber)).map((r) => r.query)).toEqual(['anything'])
+      }),
+    ))
+
   it('load waits until the index is built', () =>
     withTestLayer(() =>
       Effect.gen(function* () {
@@ -61,6 +81,7 @@ describe('NoteSearch', () => {
           Effect.tap(() => Effect.sync(() => (loaded = true))),
           Effect.forkChild,
         )
+        yield* until(() => clock.pending > 0)
         yield* settle
         expect(loaded).toBe(false)
         clock.advance(0) // the fake builds the index now
@@ -75,7 +96,7 @@ describe('NoteSearch', () => {
         const search = yield* NoteSearch
         const { fake, clock } = yield* TestNoteIndex
         const fiber = yield* search.results.pipe(Stream.take(1), Stream.runCollect, Effect.forkChild)
-        yield* settle
+        yield* until(() => fake.listenerCount === 1)
         expect(fake.listenerCount).toBe(1)
         yield* search.query('apple')
         clock.advance(100)
@@ -91,7 +112,7 @@ describe('NoteSearch', () => {
         const { fake } = yield* TestNoteIndex
         const fiber = yield* search.results.pipe(Stream.runDrain, Effect.forkChild)
         const second = yield* search.results.pipe(Stream.runDrain, Effect.forkChild)
-        yield* settle
+        yield* until(() => fake.listenerCount === 2)
         expect(fake.listenerCount).toBe(2)
         yield* Fiber.interrupt(fiber)
         expect(fake.listenerCount).toBe(1)

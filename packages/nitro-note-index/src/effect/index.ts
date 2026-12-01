@@ -1,1 +1,1 @@
-export { NoteSearch, NoteSearchError, type NoteSearchShape, TestNoteIndex } from './NoteSearch'
+export { NoteSearch, NoteSearchError, type NoteSearchShape, results, TestNoteIndex } from './NoteSearch'
