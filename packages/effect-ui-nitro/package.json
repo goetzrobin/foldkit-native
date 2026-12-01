@@ -4,11 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Effect UI programs on Nitro UI's native views, with no React.",
-  "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "measure": "vitest run test/measure.test.ts"
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
     "@effect/ui": "*",
@@ -24,5 +22,11 @@
     "nitro-ui-renderer": "0.2.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./registerApp": "./src/registerApp.ts",
+    "./testing": "./src/testing/index.ts",
+    "./package.json": "./package.json"
   }
 }
