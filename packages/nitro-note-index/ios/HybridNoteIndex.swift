@@ -80,7 +80,9 @@ final class HybridNoteIndex: HybridNoteIndexSpec {
         // We are on the main thread, which is the JavaScript thread in Nitro UI, so callSync is allowed.
         try listener.callSync(results)
       } catch {
-        GlobalErrorHandler.reportError(source: .jsCallback, error: error)
+        // GlobalErrorHandler's ErrorSource cases live in a module Nitro imports
+        // internally, so app modules cannot name them. Log instead.
+        NSLog("NoteIndex: a results listener threw: %@", String(describing: error))
       }
     }
   }
