@@ -116,18 +116,25 @@ The menu lists seven screens. Back, top left, returns to it.
   - Through Effect UI: each step is a Message and a draw. The line reads
     `Tile at x, y. Pan steps: N` and changes as you drag. If the tile lags
     the finger here but not in Direct, the Message path is the cost.
-- **Frame budget.** Pick Progressive, Atomic or No chunking, press Build 400
-  rows, and scroll or drag while it runs.
-  - Progressive: rows appear a few at a time. Late frames stay at or near 0
-    while computing.
-  - Atomic: no rows, then all 400 at once. Stop before the end shows
+- **Frame budget.** Pick Progressive, Atomic or No chunking, a size
+  (400, 5,000 or 50,000 rows) and the work per row (Light, or Heavy, about
+  three times as much), press Build, and watch the dot while it runs. The
+  dot is moved by JavaScript on every frame, so when the main thread is
+  busy it stops. The defaults are 5,000 rows, Heavy.
+  - Progressive: rows appear a few at a time. The dot keeps moving and late
+    frames stay at or near 0 while computing.
+  - Atomic: no rows, then all at once. Stop before the end shows
     `Stopped. Nothing applied.`
-  - No chunking: the screen freezes until all rows appear. Late frames go
-    up.
+  - No chunking: the dot stops and the screen freezes until all rows
+    appear. Late frames go up.
 
-  The status line shows the chunks, the frames, and the compute time.
-  Drawing 400 rows at once is also work, so Atomic and No chunking can show
-  a late frame at the end even when computing was split.
+  The line under the status reads `Rows: N. Compute: X ms. Late frames: L.
+  Longest frame so far: W ms.` When the compute time is longer than one
+  frame (16.7 ms, or 8.3 ms at 120 Hz), No chunking has to freeze. A fast
+  Mac can fit 400 rows in one frame, so on the simulator No chunking can
+  look best: use 50,000 Heavy there to see the freeze. On a phone 5,000
+  Heavy is enough. Only the count and the newest 50 rows are drawn, so a
+  big run costs little to draw.
 - **Search.** Notes searched two ways, picked by the switch at the top:
   - Swift, off main (the default): each key press only sends the text; the
     search runs in Swift on a background thread.

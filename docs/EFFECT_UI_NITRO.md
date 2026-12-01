@@ -109,8 +109,12 @@ request is cancelled. A chunk itself is plain code and runs to its end. A
 screen passes `mode` to `run`; the app sets the default with
 `FrameBudget.layer(natives, { mode, budgetMs })`.
 
-Drawing is work too. Atomic and none hand Effect UI everything at once, so
-that last draw can still take longer than a frame.
+Drawing is work too. The playground's Frame budget screen draws only the
+row count and the newest 50 rows, so its sizes (400, 5,000 and 50,000
+rows, Light or Heavy) compare compute, not drawing. It shows the compute
+time beside the late frames, and the same moving dot as the Search screen
+(`playground/movingDot.ts`), so a freeze is visible without reading
+numbers.
 
 ## Search on and off the main thread
 
@@ -137,7 +141,7 @@ every native call. All tests run in Node:
 cd packages/effect-ui-nitro && npx vitest run && npx tsc --noEmit
 ```
 
-56 tests: the host's operations, components on the fake phone, the list,
+58 tests: the host's operations, components on the fake phone, the list,
 FrameBudget, and every playground screen (Search runs on the note index's
 fake). The tests were written before the code, or checked by putting a
 defect in the code on purpose and watching them go red.
@@ -161,7 +165,8 @@ questions, roughly in order of risk:
 - Whether a cell tree drawn inside the renderer callback is ready in time
   during fast scrolls, and how long a row takes in Hermes.
 - Real frame times for the three FrameBudget modes. The 6 ms budget and
-  the per-row work were not measured on a phone.
+  the per-row work were not measured on a phone; Heavy is about three
+  times Light in Node, which may differ in Hermes.
 - Label sizing after text changes. The host relies on Nitro UI's labels to
   measure themselves, as the React host does.
 - Text fields inside the layout: the host lays out again when a field says

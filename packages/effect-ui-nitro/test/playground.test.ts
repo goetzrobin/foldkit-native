@@ -8,7 +8,7 @@ import { FakeNoteIndex, TestClock } from 'nitro-note-index/testing'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '../playground/app.ts'
-import { ROWS } from '../playground/frameBudget.ts'
+import { computeHeavyRow, computeRow, ROWS, SHOWN } from '../playground/frameBudget.ts'
 import { LIST_SIZE } from '../playground/nativeList.ts'
 import { LETTER_MS, NOTE_COUNT, SearchCommands, SearchEngines, SENTENCE } from '../playground/search.ts'
 import { FrameBudget } from '../src/FrameBudget.ts'
@@ -201,22 +201,65 @@ describe('the playground', () => {
 
   // Each call to the fake clock moves it 1 ms: a row costs about 3 ms, so 2 rows fit a 6 ms budget.
   const budgetPhone = () => makeFakePhone({ msPerNow: 1 })
+  const dotMoves = (phone: FakePhone, dot: { id: number }) =>
+    phone.log.filter(line => line.startsWith(`#${dot.id} View.setTranslation(`)).length
 
-  it('frame budget, progressive: rows arrive a chunk per frame; Stop keeps what arrived', () =>
+  it('frame budget: 5,000 Heavy rows by default; the choices change what Build builds', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start(budgetPhone())
+        yield* open(app, 'FrameBudget')
+        expect(app.text('fb-build')).toBe('Build 5,000 rows')
+        yield* app.press('fb-none')
+        yield* app.press('fb-size-400')
+        yield* app.press('fb-light')
+        yield* app.press('fb-build')
+        expect(app.text('fb-meter')).toContain('Rows: 400.')
+        const lightRows = app.text('fb-rows')
+        expect(lightRows).toContain(computeRow(399))
+        yield* app.press('fb-heavy')
+        yield* app.press('fb-build')
+        expect(app.text('fb-rows')).toContain(computeHeavyRow(399))
+        expect(computeHeavyRow(399)).not.toBe(computeRow(399))
+      }),
+    ))
+
+  it('frame budget: 50,000 rows are counted, but only the newest 50 are drawn', () =>
+    run(
+      Effect.gen(function* () {
+        const { app } = yield* start(budgetPhone())
+        yield* open(app, 'FrameBudget')
+        yield* app.press('fb-none')
+        yield* app.press('fb-size-50000')
+        yield* app.press('fb-light')
+        yield* app.press('fb-build')
+        expect(app.text('fb-meter')).toContain('Rows: 50000.')
+        const labels = app.view('fb-rows').allText()
+        expect(labels).toHaveLength(SHOWN + 1)
+        expect(labels[0]).toBe('49,950 earlier rows not drawn. The newest 50:')
+        expect(labels.at(-1)).toBe(computeRow(49_999))
+      }),
+    ), 30_000)
+
+  it('frame budget, progressive: rows arrive a chunk per frame, the dot moves every frame; Stop keeps what arrived', () =>
     run(
       Effect.gen(function* () {
         const { app, phone } = yield* start(budgetPhone())
         yield* open(app, 'FrameBudget')
+        const dot = app.view('fb-dot')
         yield* app.press('fb-build')
         expect(app.text('fb-meter')).toContain('Rows: 2.')
+        const moves = dotMoves(phone, dot)
         yield* app.frame()
+        expect(dotMoves(phone, dot)).toBe(moves + 1)
         yield* app.frame()
+        expect(dotMoves(phone, dot)).toBe(moves + 2)
         expect(app.text('fb-meter')).toContain('Rows: 6.')
+        expect(app.text('fb-meter')).toMatch(/Compute: [1-9]\d* ms\./)
         yield* app.press('fb-stop')
         yield* app.frame()
         expect(app.text('fb-meter')).toContain('Rows: 6.')
         expect(app.text('fb-status')).toBe('Stopped after 6 rows.')
-        void phone
       }),
     ))
 
@@ -226,6 +269,7 @@ describe('the playground', () => {
         const { app } = yield* start(budgetPhone())
         yield* open(app, 'FrameBudget')
         yield* app.press('fb-atomic')
+        yield* app.press('fb-size-400')
         yield* app.press('fb-build')
         for (let frame = 0; frame < 5; frame++) yield* app.frame()
         expect(app.text('fb-meter')).toContain('Rows: 0.')
@@ -245,15 +289,25 @@ describe('the playground', () => {
       }),
     ))
 
-  it('frame budget, no chunking: everything in one turn, no frame waited for', () =>
+  it('frame budget, no chunking: everything in one turn; no frame comes, so the dot does not move', () =>
     run(
       Effect.gen(function* () {
-        const { app } = yield* start(budgetPhone())
+        const { app, phone } = yield* start(budgetPhone())
         yield* open(app, 'FrameBudget')
+        const dot = app.view('fb-dot')
         yield* app.press('fb-none')
+        yield* app.press('fb-size-400')
+        yield* app.frame()
+        const moves = dotMoves(phone, dot)
+        const waiting = phone.pendingFrames()
         yield* app.press('fb-build')
         expect(app.text('fb-meter')).toContain(`Rows: ${ROWS}.`)
         expect(app.text('fb-status')).toMatch(/^Done: 1 chunks over 0 frames/)
+        expect(dotMoves(phone, dot)).toBe(moves)
+        // The dot's request for a frame was still waiting the whole time.
+        expect(phone.pendingFrames()).toBe(waiting)
+        yield* app.frame()
+        expect(dotMoves(phone, dot)).toBe(moves + 1)
       }),
     ))
 

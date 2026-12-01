@@ -342,7 +342,7 @@ export const Search = Nitro.component({
             Look.button(
               h,
               `search-count-${count}`,
-              `${count.toLocaleString('en-US')} notes`,
+              `${Look.thousands(count)} notes`,
               SearchMessage.PickedCount({ count }),
               model.count === count,
             ),

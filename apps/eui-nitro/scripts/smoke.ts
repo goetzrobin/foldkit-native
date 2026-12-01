@@ -141,6 +141,8 @@ try {
   await press('Back')
   await press('Frame budget')
   await press('No chunking')
+  await press('400')
+  await press('Light')
   await press('Build 400 rows')
   await wait(100)
   check('frame budget, no chunking, builds 400 rows', screen().some(text => text.startsWith('Rows: 400.')))

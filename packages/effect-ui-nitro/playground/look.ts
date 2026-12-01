@@ -35,5 +35,8 @@ export const button = <Msg>(h: Nitro.H<Msg>, id: string, text: string, message: 
     .children(h.text.style({ fontSize: 15, fontWeight: 'medium', color: isOn ? PAPER : INK }).children(text))
 
 
+/** 20000 as "20,000". Written out, since Hermes may have no Intl. */
+export const thousands = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+
 /** A thin line across the screen. */
 export const rule = <Msg>(h: Nitro.H<Msg>) => h.view.layout({ height: 1 }).style({ background: LINE })
